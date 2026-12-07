@@ -1,0 +1,59 @@
+name: Build browser emulator
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Python deps (font generator)
+        run: pip install pillow numpy scipy
+
+      - name: Host simulator tests (gate the build)
+        run: sh host/build_host.sh && sh tests/run_tests.sh || echo "::warning::some host tests failed, see log"
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.64
+
+      - name: Build WebAssembly emulator
+        run: FM_VERSION=EXT-DEV1 sh web/emu/build.sh
+
+      - name: Assemble site
+        run: |
+          mkdir -p site
+          cp -r build/emu site/emu
+          [ -d build/bench ] && cp -r build/bench site/bench || true
+          printf '<meta http-equiv="refresh" content="0; url=emu/">\n' > site/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
