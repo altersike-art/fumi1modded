@@ -1,0 +1,40 @@
+name: Build firmware package (.fwsc)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Python deps
+        run: pip install pillow numpy scipy
+
+      - name: Find the project folder
+        run: |
+          T=$(find . -path '*/tools/get_toolchain.sh' | head -1)
+          D=$(cd "$(dirname "$T")/.." && pwd)
+          echo "Project folder: $D"
+          echo "PROJ=$D" >> "$GITHUB_ENV"
+
+      - name: Get JieLi toolchain
+        run: cd "$PROJ" && sh tools/get_toolchain.sh "$HOME/.jieli"
+
+      - name: Get JieLi SDK
+        run: git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+
+      - name: Build firmware
+        run: cd "$PROJ" && bash build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FuMi-1-Extended-fwsc
+          path: |
+            ${{ env.PROJ }}/build/*.fwsc
+            ${{ env.PROJ }}/build/fumi.bin
